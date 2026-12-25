@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ClipAuto AI - Dashboard</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #0d0d12;
+    color: #e8e8f0;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    padding: 24px;
+  }
+  h1 { font-size: 28px; margin-bottom: 4px; color: #fff; }
+  .subtitle { color: #888; font-size: 14px; margin-bottom: 24px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .card {
+    background: linear-gradient(145deg, #18181f, #1f1f28);
+    border: 1px solid #2a2a38;
+    border-radius: 14px;
+    padding: 18px 20px;
+  }
+  .card h3 {
+    font-size: 13px;
+    color: #888;
+    font-weight: 500;
+    margin-bottom: 8px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .card .value {
+    font-size: 28px;
+    font-weight: 700;
+    color: #4f46e5;
+  }
+  .card .value.green { color: #22c55e; }
+  .card .value.orange { color: #f59e0b; }
+  .card .value.pink { color: #ec4899; }
+
+  .section {
+    background: #16161d;
+    border: 1px solid #2a2a38;
+    border-radius: 14px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .section h2 {
+    font-size: 17px;
+    margin-bottom: 14px;
+    color: #fff;
+  }
+
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  input {
+    flex: 1;
+    min-width: 200px;
+    padding: 10px 14px;
+    background: #22222c;
+    border: 1px solid #333;
+    border-radius: 8px;
+    color: #eee;
+    font-size: 14px;
+  }
+  button {
+    padding: 10px 20px;
+    background: #4f46e5;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  button:hover { background: #6366f1; }
+  button:disabled { background: #444; cursor: not-allowed; }
+
+  pre {
+    background: #0a0a0f;
+    padding: 14px;
+    border-radius: 8px;
+    font-size: 12px;
+    overflow: auto;
+    max-height: 300px;
+    color: #9ca3af;
+    line-height: 1.5;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  th, td {
+    padding: 10px 12px;
+    text-align: left;
+    border-bottom: 1px solid #26262f;
+  }
+  th { color: #888; font-weight: 500; text-transform: uppercase; font-size: 11px; }
+  td a { color: #6366f1; text-decoration: none; }
+  td a:hover { text-decoration: underline; }
+
+  .badge {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .badge.ok { background: #14532d; color: #4ade80; }
+  .badge.fail { background: #450a0a; color: #f87171; }
+  .badge.pending { background: #422006; color: #fbbf24; }
+
+  .empty {
+    text-align: center;
+    color: #555;
+    padding: 30px;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+
+<h1>ClipAuto AI Dashboard</h1>
+<p class="subtitle">Apne channel ka saara data ek hi jagah</p>
+
+<!-- STATS CARDS -->
+<div class="grid">
+  <div class="card">
+    <h3>Total Videos</h3>
+    <div class="value" id="totalVideos">0</div>
+  </div>
+  <div class="card">
+    <h3>YouTube Uploads</h3>
+    <div class="value green" id="ytCount">0</div>
+  </div>
+  <div class="card">
+    <h3>Instagram Posts</h3>
+    <div class="value pink" id="igCount">0</div>
+  </div>
+  <div class="card">
+    <h3>Facebook Posts</h3>
+    <div class="value orange" id="fbCount">0</div>
+  </div>
+</div>
+
+<!-- CREATE SHORT -->
+<div class="section">
+  <h2>Create New Short</h2>
+  <div class="controls">
+    <input id="topic" placeholder="Topic daalo (jaise: street food, burger, pizza...)">
+    <input id="duration" type="number" value="18" style="max-width:100px;">
+    <button id="btn" onclick="createShort()">Create & Upload</button>
+  </div>
+  <pre id="out">Ready...</pre>
+</div>
+
+<!-- UPLOADED VIDEOS -->
+<div class="section">
+  <h2>Recent Uploads</h2>
+  <div id="videoTable">
+    <div class="empty">Abhi koi video upload nahi hui hai.</div>
+  </div>
+</div>
+
+<script>
+// localStorage se uploaded videos ka record maintain karo
+let uploads = JSON.parse(localStorage.getItem('clipauto_uploads') || '[]');
+
+function renderTable() {
+  const container = document.getElementById('videoTable');
+  if (uploads.length === 0) {
+    container.innerHTML = '<div class="empty">Abhi koi video upload nahi hui hai.</div>';
+    return;
+  }
+
+  let html = '<table><tr><th>Date</th><th>Topic</th><th>Title</th><th>YouTube</th><th>Instagram</th><th>Facebook</th></tr>';
+  uploads.slice().reverse().forEach(u => {
+    const yt = u.youtube_upload && u.youtube_upload.includes('http')
+      ? `<a href="${u.youtube_upload}" target="_blank">Link</a>`
+      : `<span class="badge fail">Fail</span>`;
+    const ig = u.instagram_upload && u.instagram_upload.includes('posted')
+      ? `<span class="badge ok">OK</span>`
+      : `<span class="badge fail">Fail</span>`;
+    const fb = u.facebook_upload && (u.facebook_upload.includes('success') || u.facebook_upload.includes('posted'))
+      ? `<span class="badge ok">OK</span>`
+      : `<span class="badge fail">Fail</span>`;
+    const date = new Date(u.timestamp).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' });
+    const title = (u.title || '').slice(0, 40);
+    html += `<tr>
+      <td>${date}</td>
+      <td>${u.topic || '-'}</td>
+      <td>${title}</td>
+      <td>${yt}</td>
+      <td>${ig}</td>
+      <td>${fb}</td>
+    </tr>`;
+  });
+  html += '</table>';
+  container.innerHTML = html;
+
+  document.getElementById('totalVideos').textContent = uploads.length;
+  document.getElementById('ytCount').textContent = uploads.filter(u => u.youtube_upload && u.youtube_upload.includes('http')).length;
+  document.getElementById('igCount').textContent = uploads.filter(u => u.instagram_upload && u.instagram_upload.includes('posted')).length;
+  document.getElementById('fbCount').textContent = uploads.filter(u => u.facebook_upload && (u.facebook_upload.includes('success') || u.facebook_upload.includes('posted'))).length;
+}
+
+async function createShort() {
+  const btn = document.getElementById('btn');
+  const out = document.getElementById('out');
+  const topic = document.getElementById('topic').value.trim();
+  const duration = parseInt(document.getElementById('duration').value) || 18;
+
+  if (!topic) {
+    out.textContent = 'Error: Topic daalo pehle!';
+    return;
+  }
+
+  btn.disabled = true;
+  out.textContent = 'Processing... (Pixabay + FFmpeg + AI + Upload)';
+
+  try {
+    const res = await fetch('/create-short', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({topic, duration})
+    });
+    const data = await res.json();
+    out.textContent = JSON.stringify(data, null, 2);
+
+    // Extract title from AI output
+    let title = '';
+    try {
+      const ai = JSON.parse(data.ai_output);
+      title = ai.title || '';
+    } catch (e) {}
+
+    // Save to localStorage
+    uploads.push({
+      timestamp: Date.now(),
+      topic: topic,
+      title: title,
+      youtube_upload: data.youtube_upload || '',
+      instagram_upload: data.instagram_upload || '',
+      facebook_upload: data.facebook_upload || '',
+      short_path: data.short_path || ''
+    });
+    localStorage.setItem('clipauto_uploads', JSON.stringify(uploads));
+    renderTable();
+  } catch (e) {
+    out.textContent = 'Error: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// Initial render
+renderTable();
+</script>
+</body>
+</html>
